@@ -1,74 +1,79 @@
 import flet as ft
-import bcrypt
+import bcrypt  # this is used to hash later.
 from Backend import database
 
 def login_view(page: ft.Page) -> ft.View:
     page.title = "Gigraphy Login Screen"
 
+    # these are the definitions for the controls.
     form_email = ft.TextField(label="Email", width=400)
-    form_password = ft.TextField(label="Password", password=True, can_reveal_password=True, width=400)
+    form_password = ft.TextField(label="Password", password=True, can_reveal_password=True, width=400)   # here can_reveal_password is what allows the password to be private or viasable.
     errorMessage1 = ft.Text("")  
-    errorMessage2 = ft.Text("", visible=False)
-    forgot_password = ft.TextButton("Forgot Password?", on_click=lambda _: forgot_password_handler())
+    errorMessage2 = ft.Text("", visible=False)   # this error message is for the forgot password section and is only set to viasable=True when that happens.
+    forgot_password = ft.TextButton("Forgot Password?", on_click=lambda _: forgot_password_handler())   # sends the user to forgot_password_handler when clicked.
     security_answer_field = ft.TextField(label="Security Answer", visible=False, width=400)
     security_question_field = ft.TextField(label="", visible=False, width=400)
     reset_password_button = ft.ElevatedButton("Reset Password", visible=False, on_click=lambda _: reset_password_handler())
-    
+
+    # the function to handle the event that occurs when they click forgot password. 
+    #should this function have (e)??@@
     def forgot_password_handler():
+        # here the email of the user is needed for the next query to the database. 
         while form_email.value == "":
             errorMessage1.value = "Please enter your email to reset password"
             errorMessage1.color = "red"
             errorMessage1.update()
             return
-        while not database.get_user(form_email.value):
+        while not database.get_user(form_email.value):   # checks if the user actually exists.
             errorMessage1.value = "Email not found, go back and sign up to create an account"
             errorMessage1.color = "red"
             errorMessage1.update()
             return
         
         errorMessage1.value = ""
-        page.update()
-        
-        security_question_field.visible = True 
+        page.update()   # important so the page changes emidiatly to show the message. 
+
+        # this only happens if emial is there and valid.
+        security_question_field.visible = True   # I initially set these to be invisable so they only appear when forgot password is clicked.
         security_answer_field.visible = True  
         reset_password_button.visible = True 
-        user = database.get_user(form_email.value)
-        security_question = ft.Text(f"Security Question: {user[4]}")
+        user = database.get_user(form_email.value)  # user is now holding a list of (check how many around 6) values because get_user gets every value from a user row. @@
+        security_question = ft.Text(f"Security Question: {user[4]}")   # user at position 4 is the security question.
         security_question_field.value = security_question.value
-        page.session.set("userID", user[0])
+        page.session.set("userID", user[0])  # page.session allows a variable to be set to page and can be accessed at other points as it is passed by page in every function. it is only temporary. 
         page.update() 
 
 
-       
+       # this function is called when they click reset password after entering the security question, it checks if they can continue.
     def reset_password_handler():
-        user = database.get_user(form_email.value)
-        security_answer = user[5]
+        user = database.get_user(form_email.value)   #this is inefficient?? called twice.@@
+        security_answer = user[5]  # retrieves the correct answer of the security question.
         errorMessage2.visible = True
-        if security_answer_field.value.lower().strip() == security_answer:
+        if security_answer_field.value.lower().strip() == security_answer:  # compares the input to the answer (.lower() and .strip() eliminate errors with capitals and spaces).
             errorMessage2.value = f"Your password is: {user[2]}"
             errorMessage2.color = "green"
-            page.go("/reset_password")
+            page.go("/reset_password")   # when correct can go to reset their password.
         else:
             errorMessage2.value = "Incorrect security answer"
             errorMessage2.color = "red"
         errorMessage2.update()
 
-
-    def login_handler(e: ft.ControlEvent):
-        user = database.get_user(form_email.value)
+    # this function occurs when they press login to check if the password and email are correct.
+    def login_handler(e: ft.ControlEvent):   # need to start being consistant with this. @@
+        user = database.get_user(form_email.value) # repeated again!!@@
         print(user[2].encode())
         print(form_password.value.encode())
         print(user[2])
-        if user and bcrypt.checkpw(form_password.value.encode(), user[2].encode()):
+        if user and bcrypt.checkpw(form_password.value.encode(), user[2].encode()):  # uses bcrypt to hash the password before its stored to the database.
             page.session.set("username", user[3])
             page.session.set("XP", user[6])
             page.go("/game_home")
         else:
-            errorMessage1.value = "Invalid email or password"
+            errorMessage1.value = "Invalid email or password"  # wait does there need to be a check emial exists part!?@@
             errorMessage1.color = "red"
             errorMessage1.update() 
 
-
+    # the login and back button  and header should be defined at the top?? @@ 
     login_button = ft.ElevatedButton("Login", on_click=login_handler)
     back_button = ft.TextButton("Back to sign up", on_click=lambda _: page.go("/"))
 
