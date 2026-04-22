@@ -3,28 +3,38 @@ from flet.matplotlib_chart import MatplotlibChart
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from Algorithms.graph_alg import generate_level, draw_sections
+from Algorithms.graph_alg import generate_level
+from Frontend.draw_graphs import draw_sections
 from Algorithms.checker_alg import check_coefficients
+from Backend.database import add_history
 
 
 
-def game_play(page: ft.Page) -> ft.View:
+def game_play(page):
     page.title = "Gigraphy Play Screen"
 
     difficulty = page.session.get("difficulty")
-    NUM_SECTIONS = 5
-    
     current_section = [0]
 
     fig, ax = plt.subplots(figsize=(14, 5))
     sections = generate_level(difficulty)
+    num_sections = len(sections)
     draw_sections(ax, sections, current_section[0])
 
-    
-    print(current_section)
-
     feedback = ft.Text("", size=16)
-    section_text = ft.Text(f"Equation 1 of {NUM_SECTIONS}", size=16)
+    section_text = ft.Text(f"Equation 1 of {num_sections}", size=16)
+
+    equation_formula = {
+        "linear_standard": "y = mx + c",
+        "quadratic_standard": "y = ax² + bx + c",
+        "quadratic_vertex": "y = a(x + q)² + p"
+    }
+
+    eq_formula_field = ft.Text(
+        equation_formula[sections[0]["formula_type"]],
+        size=20,
+        italic=True
+    )
 
     input_container = ft.Row(
         alignment=ft.MainAxisAlignment.CENTER,
@@ -32,9 +42,14 @@ def game_play(page: ft.Page) -> ft.View:
     )
 
     def build_input_fields():
-        current_keys = list(sections[current_section[0]]["coefficients"].keys())
+        current_keys = list(sections[current_section[0]]["answer_coefficients"].keys())
+
+        eq_type = sections[current_section[0]]["formula_type"]
+        eq_formula_field.value = equation_formula[eq_type]
         input_fields.clear()
         input_container.controls.clear()
+        if eq_formula_field.page:
+            eq_formula_field.update()
         for key in current_keys:
             field = ft.TextField(
                 label=key,
@@ -43,24 +58,18 @@ def game_play(page: ft.Page) -> ft.View:
             )
             input_fields[key] = field
             input_container.controls.append(field)
-        
+        if input_container.page:
+            input_container.update()  
 
     input_fields = {}
     build_input_fields()
 
-    XP_dictionary = {
-        "Beginner": 10,
-        "Easy": 20,
-        "Medium": 30,
-        "Hard": 40,
-        "Expert": 50
-    }   
-
-    def check_answer(e):
+    def check_answer():
         user_inputs = {key: field.value for key, field in input_fields.items()}
-        correct = sections[current_section[0]]["coefficients"]
-        print(correct)
+        correct = sections[current_section[0]]["answer_coefficients"]
         all_correct, results = check_coefficients(user_inputs, correct)
+        print(correct)
+        print(all_correct, results)
 
         for key, result in results.items():
             field = input_fields[key]
@@ -80,14 +89,11 @@ def game_play(page: ft.Page) -> ft.View:
 
             if current_section[0] < len(sections) - 1:
                 current_section[0] += 1
-                section_text.value = f"Equation {current_section[0] + 1} of {NUM_SECTIONS}"
+                section_text.value = f"Equation {current_section[0] + 1} of {num_sections}"
                 section_text.update()
                 feedback.value = f"Correct! Now find equation {current_section[0] + 1}"
                 feedback.color = "green"
                 build_input_fields()
-                input_container.update()
-
-                # redraw graph with new active section
                 ax.cla()
                 draw_sections(ax, sections, current_section[0])
                 chart_container.content = MatplotlibChart(figure=fig, expand=True)
@@ -101,16 +107,15 @@ def game_play(page: ft.Page) -> ft.View:
             feedback.value = "Not quite — check the highlighted fields"
             feedback.color = "red"
 
-        feedback.update()
+        if feedback.page:
+            feedback.update()
 
-    def quit_level(e):
+    def quit_level(_):
+        userID = page.session.get("userID")
+        add_history(userID, difficulty, False, 0)
         page.go("/game_home")
 
    
-    draw_sections(ax, sections)
-
-    
-
     chart_container = ft.Container(
         content=MatplotlibChart(figure=fig, expand=True),
         expand=True, 
@@ -132,8 +137,9 @@ def game_play(page: ft.Page) -> ft.View:
         spacing=12,
         controls=[
             ft.Text("Find the equation:", size=15),
+            eq_formula_field,
             input_container,
-            ft.ElevatedButton("Submit Answer", on_click=check_answer),
+            ft.ElevatedButton("Submit Answer", on_click=lambda _: check_answer()),
             feedback,
         ]
     )

@@ -7,20 +7,35 @@ def reset_password(page):
     confirm_field = ft.TextField(label="Confirm Password", password=True, width=400)
     message = ft.Text()
 
-    def handle_reset(e):
+    def handle_reset(_):
         password = password_field.value
         confirm_password = confirm_field.value
         userID = page.session.get("userID")
 
-        if password == confirm_password:
-            update_password(password, userID)
-            message.value = "Password reset successful"
-            message.color = "green"
+        success, result = update_password(password, confirm_password, userID) 
+
+        if success:
+            page.go("/login")
+            
         else:
-            message.value = "Passwords do not match"
+            if result == "email_exists":
+                message.value = "Email already exists"
+            elif result == "username_exists":
+                message.value = "Username already exists"
+            elif result == "password_mismatch":
+                message.value = "Passwords do not match"
+            elif result == "password_too_short":
+                message.value = "Password must be at least 8 characters"
+            elif result == "password_no_number":
+                message.value = "Password must contain at least one number"
+            elif result == "security_info_missing":
+                message.value = "Please provide security question info"
+            else:
+                message.value = "Unknown error"
             message.color = "red"
-        
-        message.update()
+            message.update()
+            
+            message.update()
 
     page.update()
 
@@ -33,7 +48,7 @@ def reset_password(page):
             confirm_field,
             message,
             ft.ElevatedButton("Password Reset", on_click=handle_reset),
-            ft.ElevatedButton("Login", on_click=lambda _: page.go("/login")),
+            ft.ElevatedButton("Go back", on_click=lambda _:page.go("/login"))
         ],
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         vertical_alignment=ft.MainAxisAlignment.CENTER,

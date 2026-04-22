@@ -1,17 +1,32 @@
 import numpy as np
 
-difficulty_sections = {
-    "Beginner": 2,
-    "Easy":     3,
-    "Medium":   4,
-    "Hard":     5,
-    "Expert":   5,
+# this is the difficulty map which determines which levels have how many sections with which graphes.
+difficulty_map = {
+    "Beginner": ["linear", "linear"],
+    "Easy":     ["linear", "linear", "quadratic"],
+    "Medium":   ["linear", "linear", "quadratic", "quadratic"],
+    "Hard":     ["linear", "linear", "quadratic", "quadratic", "quadratic"],
+    "Expert":   ["quadratic", "quadratic", "quadratic", "quadratic", "quadratic"],
 }
 
-def generate_linear_section(x_start, x_end, y_start):
-    y_end = np.random.randint(0, 51)
-    m = round((y_end - y_start) / (x_end - x_start), 2)
-    c = round(y_start - m * x_start, 2)
+# these are my global variable, however, i have been careful and only have constants that are never changed in the code. 
+SECTION_WIDTH = 25 # sets the width of the sections containing the graphs.
+ROOT_MARGIN = 2 # this is a border that tries to place roots in visually nice location rather than right on the border of a section.
+QUADRATIC_Y_MIN = -20 # the min hight 
+QUADRATIC_Y_MAX = 70 # the max hight
+MAX_QUADRATIC_ATTEMPTS = 100 # this is the limit of draw attempts before the fallback is used.
+QUADRATIC_A_MAGNITUDES = [0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60] # having a list of a values allows me to split them in half to determine the formula.
+LOW_A_VERTEX_MAGNITUDES = QUADRATIC_A_MAGNITUDES[: len(QUADRATIC_A_MAGNITUDES) // 2] # a list of the lowest half of the a values. this influences the likelyhood of getting specific formula types.
+HIGH_A_VERTEX_MAGNITUDES = QUADRATIC_A_MAGNITUDES[len(QUADRATIC_A_MAGNITUDES) // 2 :] # the top half of the list.
+
+
+# this function is called by generate_level and returns a dictionary to the variable sections.
+def generate_linear_section(x_start, x_end, y_start): 
+    y_end = np.random.randint(0, 51) # the randomly generated y_end where the graph ends.
+    m = round(float((y_end - y_start) / SECTION_WIDTH), 2) # finds the gradient.
+    c = round(float(y_start), 2) # c is the y_start of the graph. 
+
+    # this is the dictionary value returned.
     return {
         "x_start": x_start,
         "x_end": x_end,
@@ -21,55 +36,123 @@ def generate_linear_section(x_start, x_end, y_start):
         "equation_type": "linear"
     }
 
-"""def generate_quadratic_section(x_start, x_end, y_start):
-    section_width = x_end - x_start
 
-    # pick vertex position in local coordinates
-    vertex_x = np.random.randint(5, section_width - 5)
-    
-    # pick a so curve is visible but not too steep
-    a = np.random.choice([0.05, 0.1, 0.15, -0.05, -0.1, -0.15])
+# this function is also called by generate_level and returns a slightly larger dictionary than the linear.
+def generate_quadratic_section(x_start, x_end, y_start):
 
-    # vertex y is constrained so curve stays roughly visible
-    # for upward curve vertex should be below y_start
-    # for downward curve vertex should be above y_start
-    if a > 0:
-        vertex_y = np.random.randint(max(0, int(y_start) - 20), int(y_start) + 5)
-    else:
-        vertex_y = np.random.randint(int(y_start) - 5, min(50, int(y_start) + 20))
+    # this is a very important line that creates a list of 300 x coordinates between 0 and 25 (the section width).
+    # this is used by matplotlib in draw_graphs.
+    x_values = np.linspace(0, SECTION_WIDTH, 300)
 
-    # expand y = a(x - vertex_x)^2 + vertex_y
-    # = ax^2 - 2a*vertex_x*x + a*vertex_x^2 + vertex_y
-    b = round(-2 * a * vertex_x, 2)
-    c = round(a * vertex_x**2 + vertex_y, 2)
+    # this function checks if the quadratic lies within the y limits and returns True or False.
+    def in_bounds(y_values):
+        # it takes all y_values to see if the min or max falls ouside the range of the graph.
+        if min(y_values) >= QUADRATIC_Y_MIN and max(y_values) <= QUADRATIC_Y_MAX:
+            return True
+        return False
+        
+    # this variable picks randomly if the quadratic will be 
+    formula_type = str(np.random.choice(["quadratic_vertex", "quadratic_standard"]))
+   
+    def try_generate_for_pool(formula_type, target):
+        for attempts in range(MAX_QUADRATIC_ATTEMPTS):
+            print(attempts)
+            
+            root1 = np.random.randint(ROOT_MARGIN, SECTION_WIDTH - ROOT_MARGIN)
+            root2 = np.random.randint(ROOT_MARGIN, SECTION_WIDTH - ROOT_MARGIN)
 
-    # generate curve in local coordinates
-    x_values = np.linspace(0, section_width, 300)
-    y_values = a * x_values**2 + b * x_values + c
+            while root2 == root1:
+                root2 = np.random.randint(ROOT_MARGIN, SECTION_WIDTH - ROOT_MARGIN)
 
-    # y_start is the value at x=0 in local coords which is just c
-    # adjust c so curve starts at y_start
-    y_offset = y_start - float(a * 0**2 + b * 0 + c)
-    # which simplifies to:
-    y_offset = y_start - c
-    
-    # apply offset to c and vertex_y
-    c = round(c + y_offset, 2)
-    vertex_y = round(vertex_y + y_offset, 2)
+            if formula_type == "quadratic_standard":
+                if target == True:
+                    a_mag = float(np.random.choice(HIGH_A_VERTEX_MAGNITUDES))
+                else:
+                    a_mag = float(np.random.choice(LOW_A_VERTEX_MAGNITUDES))
+            else:
+                if target == True:
+                    a_mag = float(np.random.choice(LOW_A_VERTEX_MAGNITUDES))
+                else:
+                    a_mag = float(np.random.choice(HIGH_A_VERTEX_MAGNITUDES))
 
-    # recalculate y_values with corrected c
-    y_values = a * x_values**2 + b * x_values + c
+            a_sign = int(np.random.choice([-1, 1]))
+            a = round(a_mag * a_sign, 2)
+            b = round(-a * (root1 + root2), 2)
+            c = round(a * root1 * root2, 2)
 
-    # calculate actual roots from corrected equation
-    discriminant = b**2 - 4 * a * c
+            y_offset = y_start - c
+            c = round(c + y_offset, 2)
+            y_values = a * x_values**2 + b * x_values + c
+
+            if not in_bounds(y_values):
+                continue
+
+            y_end = round(float(a * SECTION_WIDTH**2 + b * SECTION_WIDTH + c), 2)
+            y_values = a * x_values**2 + b * x_values + c
+
+            discriminant = b**2 - 4 * a * c
+            roots = []
+            if discriminant >= 0:
+                sqrt_disc = np.sqrt(discriminant)
+                roots = [
+                    float((-b + sqrt_disc) / (2 * a)),
+                    float((-b - sqrt_disc) / (2 * a)),
+                ]
+
+            if formula_type == "quadratic_vertex":
+                q_exact = b / (2 * a)
+                p_exact = c - a * (q_exact**2)
+                answer_coefficients = {
+                    "a": round(a, 2),
+                    "q": round(float(q_exact), 2),
+                    "p": round(float(p_exact), 2),
+                }
+                
+            else:
+                answer_coefficients = {"a": a, "b": b, "c": c}
+
+            return {
+                "x_start": x_start,
+                "x_end": x_end,
+                "y_start": y_start,
+                "y_end": y_end,
+                "x_values": x_values + x_start,
+                "y_values": y_values,
+                "coefficients": {"a": a, "b": b, "c": c},
+                "answer_coefficients": answer_coefficients,
+                "formula_type": formula_type,
+                "roots": roots,
+                "equation_type": "quadratic"
+            }
+            
+        return None
+
+    generated = try_generate_for_pool(formula_type, target=True)
+    if generated is not None:
+        return generated
+
+    generated = try_generate_for_pool(formula_type, target=False)
+    if generated is not None:
+        return generated
+
+    print("fallback triggered")
+    fallback_a = 0.2
+    fallback_r1, fallback_r2 = 8, 17
+    b = round(-fallback_a * (fallback_r1 + fallback_r2), 2)
+    c = round(fallback_a * fallback_r1 * fallback_r2, 2)
+    c = round(c + (y_start - c), 2)
+    y_end = round(float(fallback_a * SECTION_WIDTH**2 + b * SECTION_WIDTH + c), 2)
+    y_values = fallback_a * x_values**2 + b * x_values + c
+    discriminant = b**2 - 4 * fallback_a * c
     roots = []
     if discriminant >= 0:
-        root1 = round((-b + np.sqrt(discriminant)) / (2 * a), 2)
-        root2 = round((-b - np.sqrt(discriminant)) / (2 * a), 2)
-        roots = [root1, root2]
-
-    y_end = round(float(a * section_width**2 + b * section_width + c), 2)
-
+        sqrt_disc = np.sqrt(discriminant)
+        roots = [
+            float((-b + sqrt_disc) / (2 * fallback_a)),
+            float((-b - sqrt_disc) / (2 * fallback_a)),
+        ]
+    q_exact = b / (2 * fallback_a)
+    p_exact = c - fallback_a * (q_exact**2)
     return {
         "x_start": x_start,
         "x_end": x_end,
@@ -77,74 +160,23 @@ def generate_linear_section(x_start, x_end, y_start):
         "y_end": y_end,
         "x_values": x_values + x_start,
         "y_values": y_values,
-        "coefficients": {"a": a, "b": b, "c": c},
+        "coefficients": {"a": fallback_a, "b": b, "c": c},
+        "answer_coefficients": {"a": fallback_a, "q": round(float(q_exact), 2), "p": round(float(p_exact), 2)},
+        "formula_type": "quadratic_vertex",
         "roots": roots,
-        "vertex": (round(vertex_x + x_start, 2), round(vertex_y, 2)),
-        "equation_type": "quadratic"
-    }
-
-"""
-
-def generate_quadratic_section(x_start, x_end, y_start):
-    section_width = x_end - x_start
-
-    if x_start == 0:
-        root1 = 0
-    else:
-        root1 = np.random.randint(2, section_width - 2)
-
-    root2 = np.random.randint(2, section_width - 2)
-    
-    while root2 == root1:
-        root2 = np.random.randint(2, section_width - 2)
-
-    a = np.random.choice([0.1, 0.2, -0.1, -0.2])
-    b = round(-a * (root1 + root2), 2)
-    c = round(a * root1 * root2, 2)
-    
-    x_values = np.linspace(0, section_width, 300)
-    y_values = a * x_values**2 + b * x_values + c
-
-    y_offset = y_start - c                # we need an x offset because the roots are not in the right place.
-    y_values = y_values + y_offset
-    c = round(c + y_offset, 2)
-    
-    y_end = round(float(a * section_width**2 + b * section_width + c), 2)
-    
-    print(f"Generated roots: {root1}, {root2}")
-    print(f"a={a}, b={b}, c={c}")
-    print(f"y at root1: {a * root1**2 + b * root1 + c}")
-    print(f"y at root2: {a * root2**2 + b * root2 + c}")
-    
-    return {
-        "x_start": x_start,
-        "x_end": x_end,
-        "y_start": y_start,
-        "y_end": y_end,
-        "x_values": x_values + x_start,
-        "y_values": y_values,
-        "coefficients": {"a": a, "b": b, "c": c},
-        "roots": [root1, root2],
         "equation_type": "quadratic"
     }
 
 
-difficulty_map = {
-    "Beginner": ["linear", "linear", "linear", "linear", "linear"],
-    "Easy":     ["linear", "linear", "linear", "quadratic", "quadratic"],
-    "Medium":   ["linear", "quadratic", "quadratic", "quadratic", "quadratic"],
-    "Hard":     ["quadratic", "quadratic", "quadratic", "quadratic", "quadratic"],
-    "Expert":   ["quadratic", "quadratic", "quadratic", "quadratic", "quadratic"],
-}
 
 def generate_level(difficulty):
-    equation_types = difficulty_map[difficulty]
+    equation_types = difficulty_map[difficulty][:]
 
     np.random.shuffle(equation_types)
     
     sections = []
     y_current = np.random.randint(0, 26)
-    section_width = 25  
+    section_width = 25
     
     for i, eq_type in enumerate(equation_types):
         x_start = i * section_width
@@ -152,10 +184,10 @@ def generate_level(difficulty):
         
         if eq_type == "linear":
             section = generate_linear_section(x_start, x_end, y_current)
+            section["answer_coefficients"] = dict(section["coefficients"])
+            section["formula_type"] = "linear_standard"
         elif eq_type == "quadratic":
             section = generate_quadratic_section(x_start, x_end, y_current)
-        #elif eq_type == "cubic":
-        #    section = generate_cubic_section(x_start, x_end, y_current)
         
         sections.append(section)
         y_current = section["y_end"]
@@ -164,9 +196,9 @@ def generate_level(difficulty):
 
 
 
-def extend_linear(ax, m, c, x_from, x_to, color):
-    y_from = m * x_from + c
-    y_to = m * x_to + c
+def extend_linear(ax, m, c, x_from, x_to, x_start_global, color):
+    y_from = m * (x_from - x_start_global) + c
+    y_to = m * (x_to - x_start_global) + c
     ax.plot(
         [x_from, x_to],
         [y_from, y_to],
@@ -196,20 +228,13 @@ def calculate_significant_points(section):
     points = []
 
     if section["equation_type"] == "linear":
-        m = section["coefficients"]["m"]
         c = section["coefficients"]["c"]
 
-        
         if section["x_start"] == 0:
             points.append((0, round(c, 2)))
 
-        
-        if m != 0:
-            x_int = round(-c / m, 2)
-            points.append((x_int, 0))
-
-        
         points.append((section["x_start"], section["y_start"]))
+        points.append((section["x_end"], section["y_end"]))
 
     elif section["equation_type"] == "quadratic":
         a = section["coefficients"]["a"]
@@ -222,110 +247,18 @@ def calculate_significant_points(section):
 
         
         for root in section["roots"]:
-            global_root = round(root + section["x_start"], 2)
+            global_root = root + section["x_start"]
             points.append((global_root, 0))
 
         
-        turning_x_local = round(-b / (2 * a), 2)
-        turning_x_global = round(turning_x_local + section["x_start"], 2)
-        turning_y = round(float(
+        turning_x_local = -b / (2 * a)
+        turning_x_global = turning_x_local + section["x_start"]
+        turning_y = float(
             a * turning_x_local**2 + b * turning_x_local + c
-        ), 2)
+        )
         points.append((turning_x_global, turning_y))
 
         
         points.append((section["x_start"], section["y_start"]))
 
     return points
-
-
-    
-
-def draw_sections(ax, sections, active_section=0):
-    x_range_end = len(sections) * 25 + 10
-    ax.set_xlim(0, x_range_end)
-
-    colors = ["steelblue", "orange", "green", "red", "purple"]
-
-    all_y = []
-    all_significant_points = []
-
-    for i, section in enumerate(sections):
-        if section["equation_type"] == "linear":
-            all_y.extend([section["y_start"], section["y_end"]])
-        else:
-            all_y.extend(section["y_values"].tolist())
-
-    y_min = min(0, min(all_y) - 5)
-    y_max = max(25, max(all_y) + 5)
-
-    ax.set_ylim(y_min, y_max)
-    ax.grid(True, alpha=0.3)
-    ax.axhline(0, color="black", linewidth=0.8)
-    ax.set_xlabel("x", fontsize=10)
-    ax.set_ylabel("y", fontsize=10, rotation=0)
-
-    active_x_start = sections[active_section]["x_start"]
-    ax.axvline(active_x_start, color="black", linewidth=0.8)
-
-    y_ticks = ax.get_yticks()
-    ax.set_yticks(y_ticks)
-    ax.set_yticklabels([str(int(t)) if t == int(t) else str(round(t, 1)) for t in y_ticks])
-
-    for i, section in enumerate(sections):
-        color = colors[i]
-
-        if section["equation_type"] == "linear":
-            m = section["coefficients"]["m"]
-            c = section["coefficients"]["c"]
-            ax.plot(
-                [section["x_start"], section["x_end"]],
-                [section["y_start"], section["y_end"]],
-                color=color,
-                linewidth=2
-            )
-            if section["x_start"] > active_x_start:
-                extend_linear(ax, m, c, active_x_start, section["x_start"], color)
-            if section["x_end"] < x_range_end:
-                extend_linear(ax, m, c, section["x_end"], x_range_end, color)
-
-        elif section["equation_type"] == "quadratic":
-            a = section["coefficients"]["a"]
-            b = section["coefficients"]["b"]
-            c = section["coefficients"]["c"]
-
-            print(f"Section x_start: {section['x_start']}")
-            print(f"Roots (local): {section['roots']}")
-            print(f"a={a}, b={b}, c={c}")
-
-            ax.plot(
-                section["x_values"],
-                section["y_values"],
-                color=color,
-                linewidth=2
-            )
-            if section["x_start"] > active_x_start:
-                extend_quadratic(ax, a, b, c, active_x_start, section["x_start"], section["x_start"], color)
-            if section["x_end"] < x_range_end:
-                extend_quadratic(ax, a, b, c, section["x_end"], x_range_end, section["x_start"], color)
-
-        
-        if i == active_section:
-            points = calculate_significant_points(section)
-            print(f"Section {i} significant points: {points}")
-            for px, py in points:
-                if (px, py) not in all_significant_points:
-                    all_significant_points.append((px, py))
-                    ax.plot(px, py, 'o', color="black", markersize=4, zorder=5)
-                    ax.annotate(
-                        f"({round(px, 1)}, {round(py, 1)})",
-                        xy=(px, py),
-                        xytext=(0, 10),
-                        textcoords="offset points",
-                        fontsize=8,
-                        ha="center",
-                        color="black",
-                        bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="white", alpha=0.8)
-                    )
-
-    return all_significant_points
